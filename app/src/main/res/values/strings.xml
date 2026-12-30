@@ -3848,4 +3848,8 @@
     <!-- A request bigger than the model can take: the window first, then what was reached, then the way out. -->
     <string name="omni_chat_too_long">The model\'s window is %1$s tokens and this chat has reached %2$s. Start a new chat and the summary carries over, or pick a model with a bigger window.</string>
     <string name="omni_message_too_big">This message alone is bigger than the model\'s window (%1$s tokens against %2$s). Pick a model with a bigger window, or send part of it.</string>
+    <!-- Why a turn stopped: the budget decides which of these, the screen says it. -->
+    <string name="omni_stop_time">Stopped: this reply ran out of time. Send "continue" and I will pick up where I stopped.</string>
+    <string name="omni_stop_rounds">Stopped after too many steps in one reply. Send "continue" and I will pick up where I stopped.</string>
+    <string name="omni_stop_mistakes">Stopped after %1$d failed steps in a row: %2$s. Nothing else was tried, so nothing was spent. Send "continue" to try a different approach.</string>
 </resources>

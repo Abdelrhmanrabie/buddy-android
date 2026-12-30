@@ -8,7 +8,9 @@ import java.util.List;
 import com.omniroute.android.agent.BuddyTools;
 import com.omniroute.android.data.activitylog.ActivityWiring;
 import com.omniroute.android.agent.RefusalText;
+import com.omniroute.android.loop.MistakeReason;
 import com.omniroute.android.loop.PromptGate;
+import com.omniroute.android.loop.TurnBudget;
 import com.omniroute.android.loop.TokenEstimate;
 import com.omniroute.android.agent.OmniTurnEntry;
 
@@ -122,7 +124,8 @@ final class OmniTurn {
                         return Unit.INSTANCE;
                     },
                     (name, arguments) -> callTool(core, ses, name, arguments),
-                    ActivityWiring.turnLog(c));
+                    ActivityWiring.turnLog(c),
+                    (reason, mistakes, mistake) -> stopText(c, reason, mistakes, mistake));
             return null;
         } catch (Exception e) {
             return e.getMessage() == null ? "The turn could not start." : e.getMessage();
@@ -147,6 +150,23 @@ final class OmniTurn {
         } finally {
             McpServer.CALLER_CHAT.remove();
             McpServer.CALLER_RUN.remove();
+        }
+    }
+
+    /**
+     * The loop's reasons for stopping, in the person's language.
+     *
+     * The budget decides why a turn stopped and knows nothing about words; the strings decide how it is said and know
+     * nothing about turns. This is the only place the two meet.
+     */
+    private static String stopText(Context c, TurnBudget.StopReason reason, int mistakes, MistakeReason mistake) {
+        switch (reason) {
+            case OUT_OF_TIME:
+                return c.getString(R.string.omni_stop_time);
+            case OUT_OF_ROUNDS:
+                return c.getString(R.string.omni_stop_rounds);
+            default:
+                return c.getString(R.string.omni_stop_mistakes, mistakes, mistake == null ? "" : mistake.getLabel());
         }
     }
 

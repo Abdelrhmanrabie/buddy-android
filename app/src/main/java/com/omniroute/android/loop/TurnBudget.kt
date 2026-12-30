@@ -27,6 +27,8 @@ enum class MistakeReason(val label: String) {
  */
 class TurnBudget(
     val maxRounds: Int = DEFAULT_MAX_ROUNDS,
+    /** How the stop is said: the reason is this class's, the words are the host's (see StopText). */
+    private val stopText: StopText = EnglishStopText,
     val maxConsecutiveMistakes: Int = DEFAULT_MAX_CONSECUTIVE_MISTAKES,
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val deadlineAt: Long = Long.MAX_VALUE
@@ -66,17 +68,22 @@ class TurnBudget(
         return mistakeNote(reason)
     }
 
-    /** The sentence for a turn that used its rounds or its clock. */
-    fun roundLimitNote(): String = if (outOfTime()) {
-        "Stopped: this reply ran out of time. Send \"continue\" and I will pick up where I stopped."
-    } else {
-        "Stopped after $maxRounds steps in one reply. Send \"continue\" and I will pick up where I stopped."
+    /** Why the turn may not start another round, or null when it may. */
+    fun stopReason(): StopReason? = when {
+        outOfTime() -> StopReason.OUT_OF_TIME
+        rounds >= maxRounds -> StopReason.OUT_OF_ROUNDS
+        else -> null
     }
+
+    /** The sentence for a turn that used its rounds or its clock. */
+    fun roundLimitNote(): String = stopText.text(stopReason() ?: StopReason.OUT_OF_ROUNDS, consecutiveMistakes, null)
 
     /** The sentence for a turn stopped on a failure streak, naming what failed. */
     fun mistakeNote(reason: MistakeReason): String =
-        "Stopped after $consecutiveMistakes failed steps in a row: ${reason.label}. " +
-            "Nothing else was tried, so nothing was spent. Send \"continue\" to try a different approach."
+        stopText.text(StopReason.FAILURE_STREAK, consecutiveMistakes, reason)
+
+    /** Why a turn stopped before it was finished. The words are [StopText]'s. */
+    enum class StopReason { OUT_OF_TIME, OUT_OF_ROUNDS, FAILURE_STREAK }
 
     companion object {
         /**

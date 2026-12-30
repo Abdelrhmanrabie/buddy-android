@@ -1,6 +1,8 @@
 package com.omniroute.android.agent
 
 import com.omniroute.android.loop.ToolRunner
+import com.omniroute.android.loop.EnglishStopText
+import com.omniroute.android.loop.StopText
 import com.omniroute.android.loop.TurnBudget
 import com.omniroute.android.loop.TurnLog
 import com.omniroute.android.loop.TurnRequest
@@ -47,7 +49,8 @@ object OmniTurnEntry {
         toolNames: List<String>,
         emit: (String) -> Unit,
         callTool: (String, String) -> String,
-        log: TurnLog
+        log: TurnLog,
+        stopText: StopText = EnglishStopText
     ): Job {
         val port = HttpTurnPort(
             url = url,
@@ -66,7 +69,7 @@ object OmniTurnEntry {
             emit = emit,
             port = port,
             tools = tools,
-            budget = TurnBudget(),
+            budget = TurnBudget(stopText = stopText),
             log = log
         )
         return startWith(
