@@ -25,8 +25,18 @@ final class AutoPlan {
         boolean on = true;
         /** A service's model (through Buddy's relay): its limit is the relay's 429, not a text. */
         final boolean service;
+        /**
+         * The account of that agent this route runs on (Accounts; "" = the agent's own, the one sign-in it had before
+         * accounts). Two accounts of one CLI are two routes, so a limit on one moves the message to the other.
+         */
+        final String account;
 
         Route(String key, String group, String agent, String model, String name, boolean ready, boolean service) {
+            this(key, group, agent, model, name, ready, service, "");
+        }
+
+        Route(String key, String group, String agent, String model, String name, boolean ready, boolean service,
+              String account) {
             this.key = key;
             this.group = group;
             this.agent = agent;
@@ -34,6 +44,7 @@ final class AutoPlan {
             this.name = name;
             this.ready = ready;
             this.service = service;
+            this.account = account;
         }
     }
 

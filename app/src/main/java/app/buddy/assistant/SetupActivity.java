@@ -908,6 +908,9 @@ public class SetupActivity extends Screen implements Account.Listener, RemoteSes
     }
 
     private Object[] plan(String agent, String name, String status, String cost) {
+        // which of its accounts: named when it has more than one, so "Signed in" says to what
+        String accounts = Accounts.labels(this, agent);
+        if (!accounts.isEmpty() && getString(R.string.conn_status_signed_in).equals(status)) status = status + " · " + accounts;
         return new Object[]{agentTile(this, agent), name, getString(R.string.agents_runs_in, Account.nameOf(agent)), status, OK,
                 cost, (View.OnClickListener) v -> openAgent(agent)};
     }

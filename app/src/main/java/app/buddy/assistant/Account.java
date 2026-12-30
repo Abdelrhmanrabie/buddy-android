@@ -79,6 +79,11 @@ final class Account {
     volatile String url, state;
     /** Signing in from another device: show the link (and Codex's one-time code) instead of opening the browser here. */
     volatile boolean remote;
+    /**
+     * The account this sign-in is for (Accounts; "" = the agent's own, which is where every sign-in went before
+     * accounts existed). It decides the environment the sign-in runs with, and so which folder the new login lands in.
+     */
+    volatile String account = "";
     /** Codex's device code ("ABCD-12345") in remote mode; Grok's and Copilot's ("ABCD-1234") always. */
     volatile String userCode;
     /** OpenCode 2 (npm @opencode/cli) rather than 1.x: its commands need --standalone, or it leaves a background service. */
@@ -1144,11 +1149,30 @@ final class Account {
     }
 
     /**
+     * The environment a sign-in into [dir] runs with, from buddy-run's own table (its acctenv): the variable that moves
+     * that CLI's own files, or HOME for agy, which reads its home. One table, so a sign-in here and a run there cannot
+     * disagree about where an account's files are. Empty when buddy-run couldn't say: the caller stops the sign-in
+     * rather than letting it write into the agent's own folder, where it would replace the account already signed in.
+     */
+    private String[] env(String dir, String id) {
+        if (dir == null || dir.isEmpty()) return new String[0];
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            for (String line : Linux.exec(app, "bash /root/bin/buddy-run - acctenv " + agent + " " + id, 30).split("\n")) {
+                line = line.trim();
+                if (line.matches("[A-Z_]+=.+")) out.add(line); // (its first line is the folder itself)
+            }
+        } catch (Exception ignored) {
+        }
+        return out.toArray(new String[0]);
+    }
+
+    /**
      * Deletes them, and says REMOVED_OK only when none is left. (Twice: under proot removing one name of a hard-linked
      * file renames another. Grok's installer also links its program as "agent".)
      */
     private String removeCommand() {
-        String f = String.join(" ", files());
+        String f = String.join(" ", files()) + " /root/.buddy/accounts/" + agent;
         return (grok() ? "for l in /root/.local/bin/agent /usr/local/bin/agent; do case \"$(readlink $l)\" in *.grok/*|*/grok) rm -f $l ;; esac; done; " : "")
                 + "rm -rf /usr/local/lib/buddy-update/" + agent + " " + f + " 2>/dev/null; e=$(rm -rf " + f + " 2>&1);"
                 + " for p in " + f + "; do if [ -e $p ] || [ -L $p ]; then echo \"$e\" | tail -n 3; echo \"$p is still there\"; exit 1; fi; done;"
@@ -1606,9 +1630,23 @@ final class Account {
      *  (buddy-vibe --buddy-sign-in): the link needs no code, Mistral's page signs in and the script, polling, gets an
      *  API key for the account and saves it where a pasted one goes (useKey). */
     void startLogin(Context c, boolean onOtherDevice) {
+        startLogin(c, onOtherDevice, "");
+    }
+
+    /** Signs in to one of the agent's accounts (Accounts): the new login lands in that account's own folder. */
+    void startLogin(Context c, boolean onOtherDevice, String accountId) {
         app = c.getApplicationContext();
         synchronized (this) { // (one sign-in at a time: a second one would leave the first out of Cancel's reach)
             if (busy() || login != null || pi() || opencode() && !signsInOpencode()) return;
+        }
+        account = accountId == null ? "" : accountId;
+        String dir = Accounts.dir(agent, account);
+        // the account's folder has to be there before the CLI writes its login into it
+        if (!dir.isEmpty()) new java.io.File(Linux.root(app), "root/.buddy/accounts/" + agent + "/" + account).mkdirs();
+        final String[] aenv = env(dir, account);
+        if (!dir.isEmpty() && aenv.length == 0) { // (no table: signing in would land in the agent's own folder)
+            set(Step.ERROR, app.getString(R.string.signin_no_account_env, name()));
+            return;
         }
         final Context app = c.getApplicationContext();
         if (opencode()) Prefs.setOpencodeFreeOnly(app, false); // (an account on its way: Auto keeps to marked-free models)
@@ -1623,21 +1661,21 @@ final class Account {
             int exitCode = -1;
             try {
                 Process p = (claude()
-                        ? Linux.builder(app, "/root/.local/bin/claude", "auth", "login", "--claudeai")
-                        : agy() ? Linux.builder(app, "/bin/sh", "-c", "command -v script >/dev/null || " + Linux.apk(120) + "add -q util-linux-misc;"
+                        ? Linux.builder(app, aenv, "/root/.local/bin/claude", "auth", "login", "--claudeai")
+                        : agy() ? Linux.builder(app, aenv, "/bin/sh", "-c", "command -v script >/dev/null || " + Linux.apk(120) + "add -q util-linux-misc;"
                                 + " exec script -qec \"" + AGY_BIN + " -p 'Reply with just: ok'\" /dev/null")
-                        : grok() ? Linux.builder(app, GROK_BIN, "login", "--device-auth")
+                        : grok() ? Linux.builder(app, aenv, GROK_BIN, "login", "--device-auth")
                         // (needs no terminal: it prints the code and the link, and waits for the approval)
-                        : opencode() ? Linux.builder(app, "opencode", "auth", "login", "opencode", "--method", "device", "--standalone")
-                        : muse() ? Linux.builder(app, "/usr/bin/env", "MUSE_NO_AUTO_UPDATE=1", MUSE_BIN, "login")
-                        : vibe() ? Linux.builder(app, "/root/bin/buddy-vibe", "--buddy-sign-in")
+                        : opencode() ? Linux.builder(app, aenv, "opencode", "auth", "login", "opencode", "--method", "device", "--standalone")
+                        : muse() ? Linux.builder(app, aenv, "/usr/bin/env", "MUSE_NO_AUTO_UPDATE=1", MUSE_BIN, "login")
+                        : vibe() ? Linux.builder(app, aenv, "/root/bin/buddy-vibe", "--buddy-sign-in")
                         // a ChatGPT account, with the same pages as Codex's, or a Claude one, with the same as Claude Code's
-                        : hermes() ? Linux.builder(app, "/root/bin/buddy-hermes", "--buddy-sign-in",
+                        : hermes() ? Linux.builder(app, aenv, "/root/bin/buddy-hermes", "--buddy-sign-in",
                                 toClaude() ? "claude" : onOtherDevice ? "chatgpt-code" : "chatgpt")
-                        : copilot() ? Linux.builder(app, "/bin/sh", "-c", COPILOT_PLAINTEXT + " exec " + COPILOT_BIN
+                        : copilot() ? Linux.builder(app, aenv, "/bin/sh", "-c", COPILOT_PLAINTEXT + " exec " + COPILOT_BIN
                                 + " login --device-code")
-                        : onOtherDevice ? Linux.builder(app, "codex", "login", "--device-auth")
-                        : Linux.builder(app, "codex", "login")).start();
+                        : onOtherDevice ? Linux.builder(app, aenv, "codex", "login", "--device-auth")
+                        : Linux.builder(app, aenv, "codex", "login")).start();
                 synchronized (this) {
                     login = p;
                     loginIn = p.getOutputStream();
@@ -1848,6 +1886,24 @@ final class Account {
         new Thread(() -> {
             clearCredentials(app);
             refresh(app);
+        }).start();
+    }
+
+    /**
+     * Forgets one of the agent's accounts, with its folder in Buddy's Linux: its login and its settings go with it, and
+     * the agent's other accounts are left exactly as they are (they are other folders).
+     */
+    void removeAccount(Context c, String id) {
+        if (id == null || id.isEmpty()) return;
+        final Context app = c.getApplicationContext();
+        final String dir = Accounts.dir(agent, id);
+        new Thread(() -> {
+            try {
+                Linux.exec(app, "rm -rf " + dir, 60);
+            } catch (Exception ignored) {
+            }
+            Accounts.remove(app, agent, id);
+            changedNow(); // (the screens look at the agent's accounts again)
         }).start();
     }
 

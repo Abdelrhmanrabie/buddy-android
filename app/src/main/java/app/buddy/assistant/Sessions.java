@@ -172,6 +172,12 @@ final class Sessions {
         long handoverCtxUsed, handoverCtxWindow;
         boolean handoverCut;
         String title = "";
+        /**
+         * The account of that agent this chat runs on (Accounts; "" = the agent's own). Written when a run starts and
+         * read by that run: a chat resumes on the account it began on, because its conversation is in that account's
+         * folder (Claude Code's projects/, Codex's sessions/, OpenCode's database) and nowhere else.
+         */
+        String account = "";
         /** Model for this chat ("" = the agent's default), e.g. claude-opus-5-5. */
         String model = "";
         /** Reasoning effort for this chat ("" = the agent's default); see Models.efforts. */
@@ -777,7 +783,7 @@ final class Sessions {
             msgs.put(mo);
         }
         JSONObject o = new JSONObject().put("id", s.id).put("backend", s.backend).put("title", s.title).put("model", s.model)
-                .put("effort", s.effort).put("actual_model", s.actualModel).put("ctx_used", s.ctxUsed).put("ctx_window", s.ctxWindow)
+                .put("effort", s.effort).put("account", s.account).put("actual_model", s.actualModel).put("ctx_used", s.ctxUsed).put("ctx_window", s.ctxWindow)
                 .put("interrupted", s.interrupted).put("incognito", s.incognito).put("dev", s.dev).put("awake", s.awake).put("keep_files", s.keepFiles).put("folder", s.folder).put("own_folder", s.ownFolder).put("wants_own", s.wantsOwn).put("made_folder", s.madeFolder).put("edit_copy", s.editCopy).put("auto_named", s.autoNamed).put("background", s.background).put("approvals", s.approvals).put("shell_ask", s.shellAsk).put("handover", s.handover == null ? "" : s.handover).put("reseed", s.reseed)
                 .put("next_agent", s.nextAgent).put("next_model", s.nextModel == null ? JSONObject.NULL : s.nextModel).put("next_effort", s.nextEffort == null ? JSONObject.NULL : s.nextEffort)
                 .put("handover_model", s.handoverModel).put("handover_effort", s.handoverEffort)
@@ -826,6 +832,7 @@ final class Sessions {
         s.title = o.optString("title");
         s.model = o.optString("model");
         s.effort = o.optString("effort");
+        s.account = o.optString("account", "");
         s.actualModel = o.optString("actual_model");
         s.ctxUsed = o.optLong("ctx_used");
         s.ctxWindow = o.optLong("ctx_window");

@@ -308,7 +308,80 @@ public class SignInActivity extends Screen implements Account.Listener {
                 break;
         }
         // an installed agent can be removed here, whether or not it's signed in; not while a task is under way
-        if (acc.step == Account.Step.SIGNED_OUT || acc.step == Account.Step.SIGNED_IN) removeLink();
+        if (acc.step == Account.Step.SIGNED_OUT || acc.step == Account.Step.SIGNED_IN) {
+            accounts();
+            removeLink();
+        }
+    }
+
+    /**
+     * The agent's accounts, in the order Auto tries them (its own first): the label the person typed and the email the
+     * helper read from that account's folder, so two accounts can be told apart without opening either. A tap signs in
+     * to one that isn't; one that is can be removed, its folder and its login going with it.
+     */
+    private void accounts() {
+        java.util.List<Accounts.Acc> all = Accounts.of(this, acc.agent);
+        boolean more = false;
+        for (Accounts.Acc a : all) if (!a.id.isEmpty()) more = true;
+        if (more) {
+            TextView t = title(this, getString(R.string.signin_accounts), 15);
+            LinearLayout.LayoutParams p = full();
+            p.topMargin = dp(this, 26);
+            body.addView(t, p);
+            for (final Accounts.Acc a : all) {
+                String line = a.name(acc.agent) + (a.email.isEmpty() ? "" : " · " + a.email)
+                        + (a.signed ? "" : " · " + getString(R.string.signin_account_off));
+                TextView row = text(this, (a.signed ? "● " : "○ ") + line, 15, a.signed ? TEXT : MUTED);
+                row.setPaddingRelative(0, dp(this, 10), 0, dp(this, 10));
+                row.setOnClickListener(v -> {
+                    if (!a.signed) acc.startLogin(this, false, a.id);
+                    else if (!a.id.isEmpty()) removeAccount(a);
+                });
+                body.addView(row, full());
+            }
+        }
+        secondary(getString(R.string.signin_add_account), v -> addAccount());
+    }
+
+    /**
+     * Another account: the person's name for it, then its own sign-in. The name is what the chats and Auto call it, so
+     * it is asked for rather than made up from an email Buddy hasn't read yet.
+     */
+    private void addAccount() {
+        LinearLayout c = protect(column(this));
+        c.addView(title(this, getString(R.string.signin_add_account), 18));
+        TextView info = text(this, getString(R.string.signin_add_account_info, acc.name()), 13, MUTED);
+        info.setPaddingRelative(0, dp(this, 6), 0, dp(this, 12));
+        c.addView(info);
+        final android.widget.EditText et = new android.widget.EditText(this);
+        Ui.caret(et);
+        et.setHint(getString(R.string.signin_account_label_hint));
+        et.setHintTextColor(MUTED);
+        et.setTextColor(TEXT);
+        et.setTextSize(14);
+        et.setSingleLine(true);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        et.setBackground(outlined(this, CARD, 12, OUTLINE, 1));
+        et.setPaddingRelative(dp(this, 12), dp(this, 12), dp(this, 12), dp(this, 12));
+        c.addView(et, full());
+        Button add = button(this, getString(R.string.signin_add_account), true);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, 48));
+        sp.topMargin = dp(this, 14);
+        c.addView(add, sp);
+        final android.app.Dialog d = bottomSheet(this, c);
+        add.setOnClickListener(v -> {
+            String label = et.getText().toString().trim();
+            d.dismiss();
+            String id = Accounts.add(this, acc.agent, label);
+            acc.startLogin(this, false, id); // (the screen follows the sign-in, as for the first account)
+        });
+        d.show();
+    }
+
+    private void removeAccount(final Accounts.Acc a) {
+        confirmSheet(this, getString(R.string.signin_account_remove_title, a.name(acc.agent)),
+                getString(R.string.signin_account_remove_text, a.name(acc.agent)),
+                getString(R.string.signin_account_remove), true, () -> acc.removeAccount(this, a.id));
     }
 
     /**

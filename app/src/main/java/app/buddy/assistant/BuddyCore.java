@@ -444,6 +444,9 @@ final class BuddyCore extends ContextWrapper implements McpServer.Handler {
             Prefs.setHelperStatus(this, event.optString("text"));
             Prefs.setHelperVersion(this, event.optInt("helper", 1));
             if (event.has("signed")) Prefs.setSignedAgents(this, event.optString("signed"));
+            // which of an agent's accounts are signed in, and the email each one's folder says (Accounts)
+            org.json.JSONArray accs = event.optJSONArray("accounts");
+            if (accs != null) Prefs.setSignedAccounts(this, accs.toString());
             org.json.JSONArray lm = event.optJSONArray("claude_models");
             if (lm != null && lm.length() > 0) {
                 Prefs.setClaudeModels(this, lm.toString(), event.optString("claude_default"));

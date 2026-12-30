@@ -800,13 +800,34 @@ final class Prefs {
         sp(c).edit().putString("surface", s).apply();
     }
 
-    /** Agents that are signed in, as reported by the helper ("claude,codex", "none"), or null. */
+    /**
+     * An agent's accounts as JSON ([{id,label,email}], see Accounts): the person's labels and the email a check read
+     * from each account's own folder. Never a key or a token: those stay in the folders in Buddy's Linux.
+     */
+    static String accounts(Context c, String agent) {
+        return sp(c).getString("accounts_" + agent, null);
+    }
+
+    static void setAccounts(Context c, String agent, String json) {
+        sp(c).edit().putString("accounts_" + agent, json).apply();
+    }
+
+    /** Agents that are signed in, as reported by the helper ("claude,claude@a1,codex", "none"), or null. */
     static String signedAgents(Context c) {
         return sp(c).getString("signed", null);
     }
 
     static void setSignedAgents(Context c, String s) {
         sp(c).edit().putString("signed", s).apply();
+    }
+
+    /** The accounts the helper found signed in, one [agent, id, email] row each, as JSON (see Accounts). */
+    static String signedAccounts(Context c) {
+        return sp(c).getString("signed_accounts", null);
+    }
+
+    static void setSignedAccounts(Context c, String s) {
+        sp(c).edit().putString("signed_accounts", s).apply();
     }
 
     /** Claude Code's model list as it reports it itself, as JSON [[id, name, efforts], …]. */

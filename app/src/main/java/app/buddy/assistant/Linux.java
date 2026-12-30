@@ -97,6 +97,14 @@ final class Linux {
 
     /** The proot command line for running {@code cmd} inside Alpine. */
     static List<String> command(Context c, String... cmd) {
+        return command(c, null, cmd);
+    }
+
+    /**
+     * The same, with {@code env} ("NAME=value") after the usual variables: an account's own folder for a sign-in into
+     * it. Later wins, so HOME here is that folder for the agents that read their home and have no variable of their own.
+     */
+    static List<String> command(Context c, String[] env, String... cmd) {
         LinuxZone.follow(root(c));
         String lib = c.getApplicationInfo().nativeLibraryDir;
         List<String> a = new ArrayList<>(Arrays.asList(lib + "/libproot.so",
@@ -117,15 +125,20 @@ final class Linux {
                 "BUDDY_PORT=" + McpServer.PORT,
                 // the line buddy-run and Hermes's server put before the user's own message (Edition.MSG_MARK)
                 "BUDDY_MSG_MARK=" + Edition.MSG_MARK));
+        if (env != null && env.length > 0) a.addAll(Arrays.asList(env));
         a.addAll(Arrays.asList(cmd));
         return a;
     }
 
     static ProcessBuilder builder(Context c, String... cmd) {
+        return builder(c, null, cmd);
+    }
+
+    static ProcessBuilder builder(Context c, String[] env, String... cmd) {
         String lib = c.getApplicationInfo().nativeLibraryDir;
         File tmp = new File(c.getCacheDir(), "proot");
         tmp.mkdirs();
-        ProcessBuilder pb = new ProcessBuilder(command(c, cmd));
+        ProcessBuilder pb = new ProcessBuilder(command(c, env, cmd));
         pb.environment().put("PROOT_LOADER", lib + "/libproot-loader.so");
         pb.environment().put("PROOT_TMP_DIR", tmp.getAbsolutePath());
         pb.environment().put("LD_LIBRARY_PATH", lib);

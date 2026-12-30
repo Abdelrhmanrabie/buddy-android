@@ -1039,12 +1039,15 @@ final class ChatHub {
         final int[] run = {-1}; // this run's id, once it has started
         // an API provider's chat runs on our loop rather than a CLI: the same picker, a different agent underneath
         if (OmniTurn.ours(ses)) return OmniTurn.start(app, ses, forAgent, model(ses));
+        // the account this run is for: the one the chat had while it is still there, else its first signed in one. Kept
+        // on the chat, because a resumed conversation is in that account's folder and nowhere else (see Sessions).
+        ses.account = Accounts.pick(app, ses.backend, ses.account).id;
         try {
             // a rule's run works for someone else's message: no shell, files or web, even with Linux tools on
             Helper.runFor(app, ses.id, code -> main.postDelayed(() -> helperGone(ses, run[0], code), HELPER_GONE_MS),
                     "ask", ses.id, ses.backend, rule ? "rule" : devArg(ses), forAgent,
                     model(ses), hasFiles ? android.text.TextUtils.join(",", files) : "", ses.effort, fresh ? "fresh" : "",
-                    lite ? "lite" : "", ses.folder, ses.incognito ? "incognito" : "");
+                    lite ? "lite" : "", ses.folder, ses.incognito ? "incognito" : "", ses.account);
         } catch (Exception e) {
             heardNow.clear();
             autoRestore(ses, before); // (refused: the chat stays on the agent it was on)
@@ -1305,6 +1308,7 @@ final class ChatHub {
         leaveAuto(ses); // (an agent picked by hand, or the team's: the chat isn't on Auto any more)
         if (backend.equals(ses.handover)) { // straight back, before the other agent answered: as if never switched
             ses.backend = backend; // its own conversation is still there, with its steps and files
+            ses.account = ""; // (its default account: the one a chat of that agent starts on)
             ses.model = ses.handoverModel;
             ses.effort = ses.handoverEffort;
             ses.actualModel = ses.handoverActual;
@@ -1332,6 +1336,7 @@ final class ChatHub {
             ses.handoverCut = ses.cut;
         }
         ses.backend = backend;
+        ses.account = ""; // (the other agent's own account: its first signed in one is picked when the run starts)
         ses.model = "";
         ses.effort = "";
         ses.actualModel = "";
@@ -1493,7 +1498,7 @@ final class ChatHub {
     private static Object[] autoSnapshot(Sessions.Session s) {
         return new Object[]{s.backend, s.model, s.effort, s.actualModel, s.ctxUsed, s.ctxWindow, s.cut, s.handover,
                 s.handoverModel, s.handoverEffort, s.handoverActual, s.handoverCtxUsed, s.handoverCtxWindow,
-                s.handoverCut, s.autoRoute};
+                s.handoverCut, s.autoRoute, s.account};
     }
 
     /** Puts back what autoMove changed (a message refused after the move). */
@@ -1514,6 +1519,7 @@ final class ChatHub {
         s.handoverCtxWindow = (Long) v[12];
         s.handoverCut = (Boolean) v[13];
         s.autoRoute = (String) v[14];
+        s.account = (String) v[15];
         sessions.save(s);
     }
 
@@ -1538,6 +1544,7 @@ final class ChatHub {
         }
         if (!r.model.equals(ses.model)) ses.actualModel = "";
         ses.model = r.model;
+        ses.account = r.account; // (another account of the same agent is another folder: the run goes there)
         ses.autoRoute = r.key;
         sessions.save(ses);
     }

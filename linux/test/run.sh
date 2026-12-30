@@ -291,6 +291,11 @@ bash ./opencode-db.sh || failed=$((failed + 1))
 n=$((n + 1))
 bash ./skills.sh || failed=$((failed + 1))
 
+# An agent's accounts: the folder a run of one is given, the variable that moves that CLI's own files, and a login
+# refreshed during a run going back to the account's own folder (accounts.sh)
+n=$((n + 1))
+bash ./accounts.sh || failed=$((failed + 1))
+
 # What a project folder may start with Linux tools on and off
 n=$((n + 1))
 bash ./project.sh || failed=$((failed + 1))

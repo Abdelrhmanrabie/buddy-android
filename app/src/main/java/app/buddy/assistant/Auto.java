@@ -69,18 +69,24 @@ final class Auto {
             free.add(0, free.remove(i));
             break;
         }
-        for (String[] m : free) {
-            String id = m[0].substring(m[0].indexOf('/') + 1);
-            String name = m[1] == null || m[1].isEmpty() || m[1].equals(m[0]) || m[1].equals(id) ? Models.readable(id) : m[1];
-            // (an agent being updated isn't ready meanwhile: Auto goes on to another, AgentUpdates)
-            out.add(new AutoPlan.Route("opencode:" + m[0], "opencode", "opencode", m[0], "OpenCode · " + name,
-                    !AgentUpdates.updating("opencode"), false));
+        // (one route per free model and account: a free limit belongs to the account that hit it, and Auto moves the
+        // message to the next account rather than waiting for that one)
+        for (Accounts.Acc a : Accounts.of(c, "opencode")) {
+            boolean ready = a.id.isEmpty() ? !AgentUpdates.updating("opencode") : a.signed && !AgentUpdates.updating("opencode");
+            for (String[] m : free) {
+                String id = m[0].substring(m[0].indexOf('/') + 1);
+                String name = m[1] == null || m[1].isEmpty() || m[1].equals(m[0]) || m[1].equals(id) ? Models.readable(id) : m[1];
+                // (an agent being updated isn't ready meanwhile: Auto goes on to another, AgentUpdates)
+                out.add(new AutoPlan.Route(key("opencode:" + m[0], a.id), "opencode", "opencode", m[0],
+                        "OpenCode · " + name + label(c, "opencode", a), ready, false, a.id));
+            }
+            if (free.isEmpty()) out.add(new AutoPlan.Route(key("opencode", a.id), "opencode", "opencode", "",
+                    "OpenCode" + label(c, "opencode", a), false, false, a.id));
         }
-        if (free.isEmpty()) out.add(new AutoPlan.Route("opencode", "opencode", "opencode", "", "OpenCode", false, false));
-        // the agents' own free plans (their own models: a service can't be their default)
-        out.add(agent(c, "agy", "Antigravity"));
-        out.add(agent(c, "copilot", "GitHub Copilot"));
-        out.add(agent(c, "grok", "Grok"));
+        // the agents' own free plans (their own models: a service can't be their default), one route per account
+        agents(c, "agy", "Antigravity", out);
+        agents(c, "copilot", "GitHub Copilot", out);
+        agents(c, "grok", "Grok", out);
         // OpenRouter's free models (":free"), through OpenCode or Pi
         boolean any = false;
         for (Providers.P p : Providers.all()) {
@@ -99,8 +105,26 @@ final class Auto {
         return sorted;
     }
 
-    private static AutoPlan.Route agent(Context c, String agent, String name) {
-        return new AutoPlan.Route(agent, agent, agent, "", name, SetupState.signedIn(c, agent) && !AgentUpdates.updating(agent), false);
+    /**
+     * The agent's routes: one per account, the agent's own first (its route key is the one it always had, so the limits
+     * found for it before accounts existed still count). An account that was added is ready when it is signed in.
+     */
+    private static void agents(Context c, String agent, String name, List<AutoPlan.Route> out) {
+        for (Accounts.Acc a : Accounts.of(c, agent)) {
+            boolean signed = a.id.isEmpty() ? SetupState.signedIn(c, agent) : a.signed;
+            out.add(new AutoPlan.Route(key(agent, a.id), agent, agent, "", name + label(c, agent, a),
+                    signed && !AgentUpdates.updating(agent), false, a.id));
+        }
+    }
+
+    /** A route's key: the agent's own account keeps the key it always had, so its marks survive this. */
+    private static String key(String base, String account) {
+        return account.isEmpty() ? base : base + "@" + account;
+    }
+
+    /** " · Work": an account the person added, named as they named it. Nothing for the agent's own. */
+    private static String label(Context c, String agent, Accounts.Acc a) {
+        return a.id.isEmpty() ? "" : " · " + a.name(agent);
     }
 
     /**
@@ -188,6 +212,7 @@ final class Auto {
      */
     private static String owner(Context c, AutoPlan.Route r) {
         if (r.service) return "";
+        if (!r.account.isEmpty()) return r.account; // (the account itself: its key carries it already)
         SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         Account a = Account.of(r.agent);
         String now = a.email;

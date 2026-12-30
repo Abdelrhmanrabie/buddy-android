@@ -61,11 +61,11 @@ valid_sid() { [[ "$1" =~ ^[A-Za-z0-9_-]{1,64}$ ]]; }
 oc2() { [[ "$(readlink -f "$(command -v opencode)" 2>/dev/null)" == */@opencode/cli/* ]]; }
 # Copilot as Buddy installs it (see run_copilot); npm's own copilot command doesn't run here
 COPILOT=$HOME/.local/bin/copilot
-# Signed in = its own saved login (plaintext in ~/.copilot/config.json, as Buddy's Linux has no keychain), or the
-# GitHub CLI's, which it uses too (Settings > GitHub)
+# Signed in = its own saved login (plaintext in ~/.copilot/config.json, as Buddy's Linux has no keychain). The GitHub
+# CLI's token is not one: it is a single token for the whole phone, so with more than one account it would say every
+# account is signed in, and a switch between them would silently do nothing. $1: the folder to read (an account's).
 copilot_signed() {
-  sed '/^ *\/\//d' "$HOME/.copilot/config.json" 2>/dev/null | jq -e '(.authTokens // {}) | length > 0' >/dev/null 2>&1 \
-    || grep -qs 'oauth_token:' "$HOME/.config/gh/hosts.yml"
+  sed '/^ *\/\//d' "${1:-$HOME/.copilot}/config.json" 2>/dev/null | jq -e '(.authTokens // {}) | length > 0' >/dev/null 2>&1
 }
 # The model ids from `copilot help config` (on stdin), one a line: the "- \"id\"" lines under its `model` setting
 copilot_models() {
@@ -285,6 +285,25 @@ chat_agent() {
   return 1
 }
 
+# The variable that moves that CLI's own files into its account's folder (agy has none: it reads its home, which is why
+# its account's folder is a home). One table, used by a run and by acctenv, so a sign-in in the app and a run here can
+# never disagree about where an account's files are.
+account_env() {
+  case "$1" in
+    claude) echo "CLAUDE_CONFIG_DIR=$ACCT" ;;
+    codex) echo "CODEX_HOME=$ACCT" ;;
+    opencode) echo "XDG_CONFIG_HOME=$ACCT/config XDG_DATA_HOME=$ACCT/data" ;;
+    copilot) echo "COPILOT_HOME=$ACCT" ;;
+    agy) echo "HOME=$ACCT" ;;
+    grok) echo "GROK_HOME=$ACCT" ;;
+    pi) echo "PI_CODING_AGENT_DIR=$ACCT" ;;
+    vibe) echo "VIBE_HOME=$ACCT" ;;
+    muse) echo "XDG_CONFIG_HOME=$ACCT" ;;
+    hermes) echo "HERMES_HOME=$ACCT" ;;
+    *) echo "" ;;
+  esac
+}
+
 case "$CMD" in
   ping) # setup check: proves RUN_COMMAND, the helper and the callback all work
     agents=$({ have claude && echo claude; have codex && echo codex; have opencode && echo opencode; have agy && echo agy
@@ -367,10 +386,36 @@ case "$CMD" in
       rm -f "$D/hermes-models.$$"
     fi
     hm=$(jq -c 'select(type == "array")' "$D/hermes-models" 2>/dev/null)
+    # Each account's own sign-in, as [agent, id, email] rows, one for each folder under ~/.buddy/accounts: an account is
+    # signed in when its folder holds that agent's login, and the email is read from the same file where the CLI keeps
+    # it (empty where it keeps none). That is what lets the app name an account without opening it.
+    accs=$({
+      for d in "$HOME"/.buddy/accounts/*/*; do
+        [ -d "$d" ] || continue
+        a=${d%/*}; a=${a##*/}; i=${d##*/}; e=""
+        case "$a" in
+          claude) [ -s "$d/.credentials.json" ] || continue
+            e=$(jq -r '.oauthAccount.emailAddress // empty' "$d/.claude.json" 2>/dev/null) ;;
+          codex) [ -s "$d/auth.json" ] || continue ;;
+          opencode) [ -s "$d/data/auth.json" ] || continue ;;
+          copilot) copilot_signed "$d" || continue ;;
+          agy) [ -s "$d/.gemini/antigravity-cli/antigravity-oauth-token" ] || continue ;;
+          grok) [ -s "$d/auth.json" ] || continue
+            e=$(jq -r '[.[].email // empty] | first // empty' "$d/auth.json" 2>/dev/null) ;;
+          pi) [ -s "$d/auth.json" ] || continue ;;
+          vibe) grep -qs '^MISTRAL_API_KEY=.' "$d/.env" || continue ;;
+          muse) [ -s "$d/muse/auth.json" ] || continue
+            e=$(jq -r '.providers.meta.user_email // empty' "$d/muse/auth.json" 2>/dev/null) ;;
+          hermes) [ -s "$d/auth.json" ] || continue ;;
+          *) continue ;;
+        esac
+        jq -cn --arg a "$a" --arg i "$i" --arg e "$e" '[$a,$i,$e]'
+      done
+    } | jq -cs . 2>/dev/null)
     jq -cn --arg s "${agents:-none}" --arg g "${signed:-none}" --argjson v "$HELPER_VERSION" --argjson cm "${cm:-[]}" \
       --argjson om "${om:-[]}" --argjson am "${am:-[]}" --argjson gm "${gm:-[]}" --argjson pm "${pm:-[]}" --argjson im "${im:-[]}" --argjson lm "${lm:-[]}" --arg ld "${ld:-}" \
-      --argjson vm "${vm:-[]}" --argjson um "${um:-[]}" --argjson hm "${hm:-[]}" \
-      '{type:"buddy_pong",text:$s,signed:$g,helper:$v,claude_models:$lm,claude_default:$ld,codex_models:$cm,opencode_models:$om,agy_models:$am,grok_models:$gm,copilot_models:$pm,pi_models:$im,vibe_models:$vm,muse_models:$um,hermes_models:$hm}' | post
+      --argjson vm "${vm:-[]}" --argjson um "${um:-[]}" --argjson hm "${hm:-[]}" --argjson ac "${accs:-[]}" \
+      '{type:"buddy_pong",text:$s,signed:$g,helper:$v,claude_models:$lm,claude_default:$ld,codex_models:$cm,opencode_models:$om,agy_models:$am,grok_models:$gm,copilot_models:$pm,pi_models:$im,vibe_models:$vm,muse_models:$um,hermes_models:$hm,accounts:$ac}' | post
     exit 0 ;;
   procs)
     # map every process started by a Buddy chat to that chat
@@ -655,8 +700,16 @@ case "$CMD" in
     exit 0 ;;
   ask) SID=${3:-}; BACKEND=${4:-claude}; DEV=${5:-0}; MSG=${6:-}; MODEL=${7:-}; FILES=${8:-}; EFFORT=${9:-}
     [[ "$EFFORT" =~ ^[a-z]{1,16}$ ]] || EFFORT="" # the agent's own level names, whatever they are
-    FRESH=${10:-}; LITE=0; [ "${11:-}" = lite ] && LITE=1; FOLDER=${12:-}; INCOGNITO=${13:-} ;;
-  *) echo "usage: buddy-run <token> ask|stop|reap|reap-orphan|delete|prune|ping|cmdprocs|cmdkill ..." >&2; exit 2 ;;
+    FRESH=${10:-}; LITE=0; [ "${11:-}" = lite ] && LITE=1; FOLDER=${12:-}; INCOGNITO=${13:-}; ACCOUNT=${14:-} ;;
+  acctenv) # what a run of <agent> for account <id> is given: its folder, then the variable that moves its files
+    BACKEND=${3:-}; ACCOUNT=${4:-}
+    case "$ACCOUNT" in ""|*[!a-z0-9]*) echo "bad account" >&2; exit 2 ;; esac
+    [ ${#ACCOUNT} -le 16 ] || { echo "bad account" >&2; exit 2; }
+    ACCT=$HOME/.buddy/accounts/$BACKEND/$ACCOUNT
+    echo "$ACCT"
+    account_env "$BACKEND" # (the app passes these as the process's own environment)
+    exit 0 ;;
+  *) echo "usage: buddy-run <token> ask|acctenv|stop|reap|reap-orphan|delete|prune|ping|cmdprocs|cmdkill ..." >&2; exit 2 ;;
 esac
 
 valid_sid "$SID" || exit 2
@@ -669,6 +722,16 @@ SVC="" SVCM=""
 if [[ "${MODEL:-}" == @*/* ]]; then
   SVC=${MODEL#@}; SVC=${SVC%%/*}; SVCM=${MODEL#@*/}
   [[ "$SVC" =~ ^[a-z0-9-]+$ ]] || exit 2
+fi
+# The account a run is for (Accounts in the app: several to one CLI, each its own folder, its own sign-in, and a label
+# the person typed). Empty: the agent's own folder, which is where every run went before accounts existed. The name is
+# checked here, because it becomes a path and an argument.
+ACCT=""
+if [ -n "${ACCOUNT:-}" ]; then
+  case "$ACCOUNT" in *[!a-z0-9]*) echo "bad account" >&2; exit 2 ;; esac
+  [ ${#ACCOUNT} -le 16 ] || { echo "bad account" >&2; exit 2; }
+  ACCT=$HOME/.buddy/accounts/$BACKEND/$ACCOUNT
+  mkdir -p "$ACCT" || exit 2
 fi
 svc_window() {
   jq -r --arg m "$SVCM" '.models[$m].window // 0 | select(. > 0)' "$D/providers/$SVC.json" 2>/dev/null
@@ -1202,7 +1265,7 @@ run_claude() {
     win=$(svc_window)
     [ -n "$win" ] && keyenv+=(CLAUDE_CODE_MAX_CONTEXT_TOKENS="$win")
   fi
-  cd "$CWD" && BUDDY_NOTES_URL="$URL/notes" BUDDY_NOTES_TOKEN="$TOKEN" "${keyenv[@]}" claude "${args[@]}" 2>"$S/last-error.log"
+  cd "$CWD" && BUDDY_NOTES_URL="$URL/notes" BUDDY_NOTES_TOKEN="$TOKEN" env ${ACCT:+$(account_env "$BACKEND")} "${keyenv[@]}" claude "${args[@]}" 2>"$S/last-error.log"
 }
 
 # Its thinking blocks go on as they are (the chat shows them folded). Of the pieces each message comes in
@@ -1284,12 +1347,12 @@ run_codex() {
   for f in "${IMGS[@]}"; do img+=("--image=$f"); done
   cd "$CWD" || return 1
   if [ -s "$S/codex-thread" ]; then
-    BUDDY_TOKEN=$TOKEN codex exec "${cfg[@]}" "${sandbox[@]}" --json --skip-git-repo-check \
+    BUDDY_TOKEN=$TOKEN env ${ACCT:+$(account_env "$BACKEND")} codex exec "${cfg[@]}" "${sandbox[@]}" --json --skip-git-repo-check \
       resume "${img[@]}" -- "$(cat "$S/codex-thread")" "$prompt" </dev/null 2>"$S/last-error.log"
   else
     # codex exec has no system-prompt flag, so Buddy's instructions lead the first message.
     prompt="$SYSTEM"$'\n\n---\n\n'"$MARK"$'\n'"$MSG"
-    BUDDY_TOKEN=$TOKEN codex exec "${cfg[@]}" "${sandbox[@]}" "${img[@]}" --json --skip-git-repo-check \
+    BUDDY_TOKEN=$TOKEN env ${ACCT:+$(account_env "$BACKEND")} codex exec "${cfg[@]}" "${sandbox[@]}" "${img[@]}" --json --skip-git-repo-check \
       -- "$prompt" </dev/null 2>"$S/last-error.log"
   fi
 }
@@ -1552,7 +1615,8 @@ tool, it's not missing, call it again in your next step." > "$S/system.md"
   [ -n "$SVC" ] && MODEL="buddy-$SVC/$SVCM"
   [ -n "${MODEL:-}" ] && args+=(-m "$MODEL")
   for f in "${ATT[@]}"; do args+=(-f "$f"); done
-  cd "$CWD" && OPENCODE_CONFIG_CONTENT=$cfg "${own[@]}" opencode "${args[@]}" -- "$MSG" </dev/null 2>"$S/last-error.log"
+  cd "$CWD" && env ${ACCT:+$(account_env "$BACKEND")} OPENCODE_CONFIG_CONTENT="$cfg" "${own[@]}" \
+    opencode "${args[@]}" -- "$MSG" </dev/null 2>"$S/last-error.log"
 }
 
 # The model's thinking, from stdin, as a thinking block the chat shows folded (nothing when it is blank).
@@ -1646,6 +1710,7 @@ stream_opencode() {
 # like Codex's full access. timeoutSeconds: an approval card may wait for the user (10 minutes, as for the others).
 run_agy() {
   local h=$S/agy-home g=$HOME/.gemini/antigravity-cli f list tools sigs
+  [ -n "$ACCT" ] && g=$ACCT/.gemini/antigravity-cli # (agy reads its home: the account's home holds the same folder)
   mkdir -p "$h/.gemini/config" "$h/.gemini/antigravity-cli" "$g" "$HOME/.gemini/config"
   keep_login "$h/.gemini/antigravity-cli/antigravity-oauth-token" "$g/antigravity-oauth-token"
   for f in "$g"/* "$g"/.[!.]*; do
@@ -1885,6 +1950,7 @@ grok_bundled_skills() {
 
 run_grok() {
   local h=$S/grok-home g=$HOME/.grok f sigs note
+  [ -n "$ACCT" ] && g=$ACCT # (GROK_HOME: the account's folder is the grok home itself)
   # sessions/ and logs/ must be links before grok first writes them, or a chat's would stay in its own home
   mkdir -p "$h" "$g/sessions" "$g/logs"
   keep_login "$h/auth.json" "$g/auth.json"
@@ -2042,7 +2108,7 @@ run_copilot() {
   [ -n "${MODEL:-}" ] && args+=(--model "$MODEL")
   [ -n "${EFFORT:-}" ] && args+=(--reasoning-effort "$EFFORT")
   rm -f "$S/copilot-error"
-  cd "$CWD" && COPILOT_CUSTOM_INSTRUCTIONS_DIRS=$c/instructions COPILOT_SKILLS_DIRS=$HOME/.agents/skills \
+  cd "$CWD" && env ${ACCT:+$(account_env "$BACKEND")} COPILOT_CUSTOM_INSTRUCTIONS_DIRS=$c/instructions COPILOT_SKILLS_DIRS=$HOME/.agents/skills \
     "$COPILOT" "${args[@]}" </dev/null 2>"$S/last-error.log"
 }
 
@@ -2160,6 +2226,7 @@ stream_copilot() {
 # as for OpenCode, else Anthropic's Messages), again with Buddy's token from the environment.
 run_pi() {
   local h=$S/pi-home g=$HOME/.pi/agent f n id
+  [ -n "$ACCT" ] && g=$ACCT # (PI_CODING_AGENT_DIR: the account's folder is the agent folder itself)
   mkdir -p "$h" "$g/sessions"
   # what an earlier run wrote for this chat alone goes first: the user's own files are linked again below, and
   # nothing is ever written through a link into their folder
@@ -2334,6 +2401,7 @@ stream_pi() {
 # Codex. The message goes in a file: one that starts with "-" would be read as an option.
 run_vibe() {
   local h=$S/vibe-home g=$HOME/.vibe f n sigs note prompt=$MSG
+  [ -n "$ACCT" ] && g=$ACCT # (VIBE_HOME: the account's folder is the vibe home itself)
   mkdir -p "$h" "$g/logs"
   keep_login "$h/.env" "$g/.env"
   for f in "$g"/* "$g"/.[!.]*; do
@@ -2442,6 +2510,7 @@ stream_vibe() {
 # first message, as for Codex; the message goes in a file, as one that starts with "-" would be read as an option.
 run_muse() {
   local h=$S/muse-config g=$HOME/.config f prompt=$MSG
+  [ -n "$ACCT" ] && g=$ACCT # (XDG_CONFIG_HOME: the account's folder holds muse/ as ~/.config does)
   mkdir -p "$h/muse" "$g/muse"
   keep_login "$h/muse/auth.json" "$g/muse/auth.json"
   for f in "$g"/* "$g"/.[!.]*; do
@@ -2591,7 +2660,7 @@ run_hermes() {
   [ -n "$SVC" ] && model="custom:buddy-$SVC:$SVCM"
   [ "$DEV" = 1 ] || note=$'\n\nShell commands and file edits are not available in this chat; don\'t try them.'
   ( umask 077
-    jq -n --arg chat "$SID" --arg buddy "$URL" --arg mode "$mode" --arg home "$D/hermes" --arg cwd "$CWD" --arg s "$S" --arg url "$URL/mcp?chat=$SID" \
+    jq -n --arg chat "$SID" --arg buddy "$URL" --arg mode "$mode" --arg home "${ACCT:-$D/hermes}" --arg cwd "$CWD" --arg s "$S" --arg url "$URL/mcp?chat=$SID" \
       --arg base "$URL/mcpx/" --argjson x "$EXTRA" --arg text "$MSG" --arg first "$SYSTEM$note" --arg model "$model" \
       --arg effort "${EFFORT:-}" --arg private "${INCOGNITO:-}" --slurpfile prov <(printf '%s' "$prov") \
       --slurpfile files <(printf '%s\n' "${ATT[@]}" | jq -Rnc '[inputs | select(. != "")]') '
