@@ -3852,4 +3852,7 @@
     <string name="omni_stop_time">Stopped: this reply ran out of time. Send "continue" and I will pick up where I stopped.</string>
     <string name="omni_stop_rounds">Stopped after %1$d steps in one reply. Send "continue" and I will pick up where I stopped.</string>
     <string name="omni_stop_mistakes">Stopped after %1$d failed steps in a row: %2$s. Nothing else was tried, so nothing was spent. Send "continue" to try a different approach.</string>
+    <!-- A sign-in that cannot start says why, in words: a dead button is worse than a refusal. -->
+    <string name="signin_in_progress">Another sign-in is still open. Finish or cancel it, then try again.</string>
+    <string name="signin_outside_buddy">%1$s signs in outside Buddy, in its own terminal. Do it there, then come back.</string>
 </resources>

@@ -1637,7 +1637,21 @@ final class Account {
     void startLogin(Context c, boolean onOtherDevice, String accountId) {
         app = c.getApplicationContext();
         synchronized (this) { // (one sign-in at a time: a second one would leave the first out of Cancel's reach)
-            if (busy() || login != null || pi() || opencode() && !signsInOpencode()) return;
+            // a process that is no longer alive is not a sign-in in progress: without this a thread that died between
+            // setting `login` and clearing it left every later tap returning here, silently, for the life of the app
+            if (login != null && !login.isAlive()) login = null;
+            if (busy()) {
+                set(Step.ERROR, app.getString(R.string.signin_in_progress));
+                return;
+            }
+            if (login != null) {
+                set(Step.ERROR, app.getString(R.string.signin_in_progress));
+                return;
+            }
+            if (pi() || opencode() && !signsInOpencode()) { // (Pi and OpenCode 1.x sign in outside Buddy, on purpose)
+                set(Step.ERROR, app.getString(R.string.signin_outside_buddy, name()));
+                return;
+            }
         }
         account = accountId == null ? "" : accountId;
         String dir = Accounts.dir(agent, account);
@@ -1662,7 +1676,11 @@ final class Account {
             try {
                 Process p = (claude()
                         ? Linux.builder(app, aenv, "/root/.local/bin/claude", "auth", "login", "--claudeai")
-                        : agy() ? Linux.builder(app, aenv, "/bin/sh", "-c", "command -v script >/dev/null || " + Linux.apk(120) + "add -q util-linux-misc;"
+                        // (the install is quiet, as Pi's is, so a failure cannot look like the agent's own words; and a
+                        // missing `script` says so instead of dying: without it agy refuses to sign in at all)
+                        : agy() ? Linux.builder(app, aenv, "/bin/sh", "-c", "command -v script >/dev/null || "
+                                + Linux.apk(120) + "add -q util-linux-misc >/dev/null 2>&1;"
+                                + " command -v script >/dev/null || { echo BUDDY_NO_SCRIPT; exit 0; };"
                                 + " exec script -qec \"" + AGY_BIN + " -p 'Reply with just: ok'\" /dev/null")
                         : grok() ? Linux.builder(app, aenv, GROK_BIN, "login", "--device-auth")
                         // (needs no terminal: it prints the code and the link, and waits for the approval)
