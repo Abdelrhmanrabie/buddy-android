@@ -95,6 +95,36 @@ def read_res(path):
     return out
 
 
+APOSTROPHE = re.compile(r"(?<!\\)'")
+STRING_ELEMENT = re.compile(r"<(string|item)\b[^>]*\bname=\"([^\"]+)\"[^>]*>(.*?)</\1>", re.S)
+
+
+def unescaped_apostrophes(path):
+    """[(file, name)] for every string whose text has a ' that is not written \\'.
+
+    aapt2 refuses an unescaped apostrophe with a message about a unicode escape, which names neither the file nor the
+    mistake; it cost two build runs before this check existed. The text is read raw rather than through the XML parser
+    because the parser has already turned \\' into ' by then, which is exactly the difference that matters here.
+    """
+    out = []
+    if not os.path.isdir(path):
+        return out
+    for d in sorted(os.listdir(path)):
+        if not LANGUAGE_DIR.match(d):
+            continue
+        for f in sorted(os.listdir(os.path.join(path, d))):
+            if not f.endswith(".xml"):
+                continue
+            full = os.path.join(path, d, f)
+            try:
+                raw = open(full, encoding="utf-8").read()
+            except OSError:
+                continue
+            for m in STRING_ELEMENT.finditer(raw):
+                if APOSTROPHE.search(m.group(3)):
+                    out.append((full, m.group(2)))
+    return out
+
 def strip_comments(src, literals=True):
     """Java source without its comments, and without the text of its string and char literals unless literals is
     true; line numbers stay the same."""
@@ -153,6 +183,9 @@ def check(app, entries):
                 if k == "res-overlay" and app in apps and os.path.isdir(os.path.join(ROOT, p))]
     languages = sorted(d for d in os.listdir(os.path.join(ROOT, MAIN_RES)) if LANGUAGE_DIR.match(d))
     res = {p: read_res(os.path.join(ROOT, p)) for p in base + overlays}
+    for p in base + overlays:
+        for f, name in unescaped_apostrophes(os.path.join(ROOT, p)):
+            problems.append("%s: %s has an unescaped apostrophe (write it \\')" % (os.path.relpath(f, ROOT), name))
 
     defaults, anywhere = set(), {}
     for p in base + overlays:
