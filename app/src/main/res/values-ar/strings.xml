@@ -3154,4 +3154,9 @@
     <string name="maint_gap">مضى وقت طويل على آخر فحص، فلا يمكن معرفة سرعة نمو Buddy.</string>
     <!-- Before a date and the size Buddy had then: the last time it was measured. -->
     <string name="maint_read">آخر فحص</string>
+    <!-- رسائل الرفض: النافذة أولًا، ثم ما وصلت إليه، ثم المخرج. -->
+    <string name="omni_chat_too_long">نافذة الموديل %1$s توكن، والمحادثة وصلت %2$s. افتح محادثة جديدة وأنقل لك الخلاصة، أو اختر موديلًا بنافذة أكبر.</string>
+    <string name="omni_message_too_big">الرسالة نفسها أكبر من نافذة هذا الموديل (%1$s توكن، والنافذة %2$s). اختر موديلًا بنافذة أكبر، أو أرسل جزءًا منها.</string>
+    <string name="omni_research">بحث</string>
+    <string name="omni_research_on">البحث مفعّل</string>
 </resources>

@@ -97,9 +97,9 @@ final class OmniTurn {
         if (window > 0) {
             PromptGate gate = new PromptGate(window, PromptGate.DEFAULT_RESERVE);
             int newestTokens = TokenEstimate.INSTANCE.of(lastUserText(ses));
-            if (!gate.newestFits(newestTokens)) return RefusalText.messageTooBig(newestTokens, window);
+            if (!gate.newestFits(newestTokens)) return RefusalText.messageTooBig(c, newestTokens, window);
             int promptTokens = TokenEstimate.INSTANCE.of(prompt);
-            if (!gate.fits(promptTokens)) return RefusalText.chatTooLong(window, promptTokens);
+            if (!gate.fits(promptTokens)) return RefusalText.chatTooLong(c, window, promptTokens);
         }
         BuddyTools tools = tools(core, ses);
         try {

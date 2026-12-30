@@ -1,14 +1,15 @@
 package com.omniroute.android.agent
 
+import android.content.Context
+import app.buddy.assistant.R
 import java.util.Locale
 
 /**
- * The two sentences a chat says when a request is bigger than the model can take.
+ * The two sentences a chat says when a request is bigger than the model can take, in the person's own language.
  *
- * They live here rather than in a string resource for one reason: the Arabic translations of this app are not in the tree
- * this round was written against - `res/values-ar/` is an empty directory and `values/strings.xml` is the only strings
- * file there is - so adding two entries to a file that does not exist would be a patch that cannot apply. When the
- * translations are back, these two lines move into `values/strings.xml` and `values-ar/strings.xml` unchanged.
+ * The words live in `values/strings.xml` and `values-ar/strings.xml` with the other two and a half thousand, because a
+ * sentence in Kotlin is a sentence no translator can see and no screen can fall back on: a string that is only here would
+ * show in English beside Arabic labels, which reads worse than an untranslated app because it reads as broken.
  *
  * Both sentences do the same four things, in this order: name the window, name what the chat or the message has reached,
  * say what it means, and offer the way out. Neither promises anything the app does not do, and neither mentions a
@@ -18,13 +19,8 @@ object RefusalText {
 
     /** The chat has outgrown the window. The window comes first: it is the number the person can act on. */
     @JvmStatic
-    fun chatTooLong(window: Int, chat: Int): String = if (arabic()) {
-        "نافذة الموديل ${n(window)} توكن، والمحادثة وصلت ${n(chat)}. افتح محادثة جديدة وأنقل لك الخلاصة، " +
-            "أو اختر موديلًا بنافذة أكبر."
-    } else {
-        "The model's window is ${n(window)} tokens and this chat has reached ${n(chat)}. Start a new chat and the " +
-            "summary carries over, or pick a model with a bigger window."
-    }
+    fun chatTooLong(c: Context, window: Int, chat: Int): String =
+        c.getString(R.string.omni_chat_too_long, n(window), n(chat))
 
     /**
      * One message is bigger than the window on its own.
@@ -34,16 +30,9 @@ object RefusalText {
      * can tell which half the model read.
      */
     @JvmStatic
-    fun messageTooBig(size: Int, window: Int): String = if (arabic()) {
-        "الرسالة نفسها أكبر من نافذة هذا الموديل (${n(size)} توكن، والنافذة ${n(window)}). " +
-            "اختر موديلًا بنافذة أكبر، أو أرسل جزءًا منها."
-    } else {
-        "This message alone is bigger than the model's window (${n(size)} tokens against ${n(window)}). Pick a model " +
-            "with a bigger window, or send part of it."
-    }
+    fun messageTooBig(c: Context, size: Int, window: Int): String =
+        c.getString(R.string.omni_message_too_big, n(size), n(window))
 
     /** Numbers a person reads: 210,000 rather than 210000, in the digits of their own language. */
     private fun n(value: Int): String = String.format(Locale.getDefault(), "%,d", value)
-
-    private fun arabic(): Boolean = Locale.getDefault().language == "ar"
 }
