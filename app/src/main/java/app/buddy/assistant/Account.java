@@ -1758,6 +1758,15 @@ final class Account {
                 exitCode = exit;
                 // nothing printed: the exit code is all there is to show why
                 if (exit != 0 && out.toString().trim().isEmpty()) out.append("exit ").append(exit);
+                // A sign-in that ends without ever giving a link must say so: the screen otherwise waits at "starting"
+                // forever, which is the one outcome a person cannot act on. `script` missing and a link that never came
+                // are the two ways here, and the exit code is what tells them apart.
+                if (exit != 0 && url == null) {
+                    String why = out.toString().contains("BUDDY_NO_SCRIPT")
+                            ? app.getString(R.string.signin_no_script)
+                            : app.getString(R.string.signin_no_link);
+                    set(Step.ERROR, why + " (exit " + exit + ")");
+                }
                 if (exit == 0) {
                     // signed in: bring Buddy back from the browser (or say so, where only the user can)
                     Foreground.open(app, new android.content.Intent(app, SignInActivity.class).putExtra("agent", agent)

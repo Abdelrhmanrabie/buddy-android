@@ -3195,12 +3195,14 @@ final class ChatHub {
         }
         int at0 = indexOf(ses.messages, from);
         String soFar = anew ? chatSoFar(ses, at0 < 0 ? ses.messages.size() : at0) : "";
+        // the account this run is for, as the chat's other runs resolve it: a chat can move between accounts
+        ses.account = Accounts.pick(app, ses.backend, ses.account).id;
         try {
             Helper.runFor(app, ses.id, code -> main.postDelayed(() -> helperGone(ses, run[0], code), HELPER_GONE_MS),
                     "ask", ses.id, ses.backend, devArg(ses),
                     (team ? Team.brief(ses.team, ses) + earlier + Team.digest(ses, heardNow) : earlier)
                             + soFar + lead + text, model(ses), android.text.TextUtils.join(",", files), ses.effort,
-                    anew ? "fresh" : "", Lite.on(ses) ? "lite" : "", ses.folder, ses.incognito ? "incognito" : ""); // (in its project folder, as its other runs)
+                    anew ? "fresh" : "", Lite.on(ses) ? "lite" : "", ses.folder, ses.incognito ? "incognito" : "", ses.account); // (in its project folder, as its other runs)
         } catch (Exception e) {
             heardNow.clear();
             add(ses, Kind.ERROR, e.getMessage());
