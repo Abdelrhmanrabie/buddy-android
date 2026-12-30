@@ -1782,6 +1782,13 @@ final class Account {
                     loginIn = null;
                 }
             }
+            // Antigravity has no login command of its own: a one-line prompt only reports that a sign-in is needed
+            // ("Run 'agy login' or 'agy' to log in"), so a phone whose Linux has no agy login yet never gets a link.
+            // Ask for the login itself, once, and read that the same way. Nothing runs when the first attempt printed
+            // a link, and nothing runs for any other agent.
+            if (agy() && url == null && exitCode != 0 && !loginCancelled) exitCode = agyLogin(app, out);
+            // A sign-in that failed: what the agent actually said, for whoever has to find out why.
+            if (exitCode != 0 && !loginCancelled) signInFailed(app, out.toString(), exitCode);
             url = null;
             // (Vibe's link carries the sign-in's own token: not in the error shown)
             final String why = tail(stripAnsi(out.toString()).replaceAll("VIBE_SIGN_IN_URL \\S+\\s*", ""));
@@ -1798,6 +1805,89 @@ final class Account {
                 if (step == Step.SIGNED_OUT) set(Step.ERROR, app.getString(R.string.signin_not_finished, why));
             }, 4000);
         }).start();
+    }
+
+    /**
+     * Antigravity's sign-in asked for directly, once: `agy login`, then bare `agy` when that printed no link (agy's
+     * own message says either one signs in). Under `script` like the first attempt, because agy only offers the
+     * sign-in on a terminal, and read the same way, so a link either one prints opens the browser.
+     *
+     * Called only when the first attempt printed no link and failed, and bounded by `timeout 240` so a prompt that
+     * waits forever cannot hold the sign-in screen. Returns the last exit code.
+     */
+    private int agyLogin(Context app, StringBuilder out) {
+        final Pattern urlPattern = Pattern.compile("https://accounts\\.google\\.com/o/oauth2/auth\\?\\S+");
+        String[] tries = {"exec " + AGY_BIN + " login", "exec " + AGY_BIN};
+        int exit = -1;
+        for (String t : tries) {
+            if (url != null || loginCancelled) break;
+            try {
+                Process p = Linux.builder(app, "/bin/sh", "-c",
+                        "command -v script >/dev/null || " + Linux.apk(120) + "add -q util-linux-misc;"
+                                + " exec timeout 240 script -qec \"" + t + "\" /dev/null").start();
+                synchronized (this) {
+                    login = p;
+                    loginIn = p.getOutputStream();
+                }
+                if (agy()) new Thread(() -> {
+                    // signed in but agy still busy on its terminal (a first-run question nobody sees): stop it
+                    try {
+                        while (p.isAlive()) {
+                            Thread.sleep(3000);
+                            if (step == Step.FINISHING && System.currentTimeMillis() - codeSentAt > 20_000
+                                    && Linux.exec(app, "[ -s " + AGY_TOKEN + " ] && echo AGY_SIGNED", 20).contains("AGY_SIGNED")) {
+                                Linux.killTree(p);
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }).start();
+                try (InputStream in = p.getInputStream()) {
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+                        String plain = stripAnsi(out.toString());
+                        if (url == null) {
+                            Matcher m = urlPattern.matcher(plain);
+                            if (m.find()) {
+                                url = m.group();
+                                state = Uri.parse(url).getQueryParameter("state");
+                                set(Step.WAITING_BROWSER, "");
+                            }
+                        }
+                    }
+                }
+                exit = p.waitFor();
+                if (exit == 0) {
+                    Foreground.open(app, new android.content.Intent(app, SignInActivity.class).putExtra("agent", agent)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                            | android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+                            app.getString(R.string.tools_handoff_signed_in, name()));
+                }
+            } catch (Exception e) {
+                out.append("\n").append(e.getMessage());
+            } finally {
+                synchronized (this) {
+                    login = null;
+                    loginIn = null;
+                }
+            }
+        }
+        return exit;
+    }
+
+    /**
+     * A failed sign-in, kept where it can be read: the activity log, and a file the Files screen shows. Never throws:
+     * a diagnostic that breaks the sign-in it observes is worse than none.
+     */
+    private void signInFailed(Context app, String out, int exit) {
+        String file = SignInLog.write(app, agent, out, exit);
+        try {
+            OmniSeam.signInFailed(app, agent, email, exit, out, file == null ? "" : file);
+        } catch (Throwable t) {
+            android.util.Log.w("Buddy sign-in", "the activity log", t);
+        }
     }
 
     /** Hands Claude's one-time code to Claude Code. Returns false if no sign-in is waiting. */
