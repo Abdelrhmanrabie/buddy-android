@@ -125,7 +125,7 @@ final class OmniTurn {
                     },
                     (name, arguments) -> callTool(core, ses, name, arguments),
                     ActivityWiring.turnLog(c),
-                    (reason, mistakes, mistake) -> stopText(c, reason, mistakes, mistake));
+                    (reason, limit, mistakes, mistake) -> stopText(c, reason, limit, mistakes, mistake));
             return null;
         } catch (Exception e) {
             return e.getMessage() == null ? "The turn could not start." : e.getMessage();
@@ -159,12 +159,12 @@ final class OmniTurn {
      * The budget decides why a turn stopped and knows nothing about words; the strings decide how it is said and know
      * nothing about turns. This is the only place the two meet.
      */
-    private static String stopText(Context c, TurnBudget.StopReason reason, int mistakes, MistakeReason mistake) {
+    private static String stopText(Context c, TurnBudget.StopReason reason, int limit, int mistakes, MistakeReason mistake) {
         switch (reason) {
             case OUT_OF_TIME:
                 return c.getString(R.string.omni_stop_time);
             case OUT_OF_ROUNDS:
-                return c.getString(R.string.omni_stop_rounds);
+                return c.getString(R.string.omni_stop_rounds, limit);
             default:
                 return c.getString(R.string.omni_stop_mistakes, mistakes, mistake == null ? "" : mistake.getLabel());
         }

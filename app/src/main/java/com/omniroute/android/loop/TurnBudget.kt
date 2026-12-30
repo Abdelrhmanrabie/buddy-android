@@ -76,11 +76,11 @@ class TurnBudget(
     }
 
     /** The sentence for a turn that used its rounds or its clock. */
-    fun roundLimitNote(): String = stopText.text(stopReason() ?: StopReason.OUT_OF_ROUNDS, consecutiveMistakes, null)
+    fun roundLimitNote(): String = stopText.text(stopReason() ?: StopReason.OUT_OF_ROUNDS, maxRounds, consecutiveMistakes, null)
 
     /** The sentence for a turn stopped on a failure streak, naming what failed. */
     fun mistakeNote(reason: MistakeReason): String =
-        stopText.text(StopReason.FAILURE_STREAK, consecutiveMistakes, reason)
+        stopText.text(StopReason.FAILURE_STREAK, maxRounds, consecutiveMistakes, reason)
 
     /** Why a turn stopped before it was finished. The words are [StopText]'s. */
     enum class StopReason { OUT_OF_TIME, OUT_OF_ROUNDS, FAILURE_STREAK }

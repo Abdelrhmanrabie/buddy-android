@@ -120,6 +120,9 @@ def unescaped_apostrophes(path):
                 raw = open(full, encoding="utf-8").read()
             except OSError:
                 continue
+            # (the comments first: prose beside a string is not a string value, and aapt2 never looks at it. A check
+            # that cries wolf about a sentence in a comment gets switched off, which is worse than not having it)
+            raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
             for m in STRING_ELEMENT.finditer(raw):
                 if APOSTROPHE.search(m.group(3)):
                     out.append((full, m.group(2)))
