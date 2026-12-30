@@ -1753,11 +1753,14 @@ final class ChatHub {
     private String autoLaunch(final Sessions.Session ses, String forAgent, boolean fresh, boolean hold) {
         if (AgentUpdates.updating(ses.backend)) return AgentUpdates.wait(app, ses.backend);
         final int[] run = {-1};
+        // the account this run is for, resolved the way the other path resolves it: without this the Auto path passed an
+        // empty account forever, so a chat that had moved to a second account ran on the default one
+        ses.account = Accounts.pick(app, ses.backend, ses.account).id;
         try {
             Helper.runFor(app, ses.id, code -> main.postDelayed(() -> helperGone(ses, run[0], code), HELPER_GONE_MS),
                     "ask", ses.id, ses.backend, devArg(ses), forAgent, model(ses),
                     android.text.TextUtils.join(",", ses.autoFiles), ses.effort, fresh ? "fresh" : "",
-                    Lite.on(ses) ? "lite" : "", ses.folder, ses.incognito ? "incognito" : "");
+                    Lite.on(ses) ? "lite" : "", ses.folder, ses.incognito ? "incognito" : "", ses.account);
         } catch (Exception e) {
             return e.getMessage();
         }
